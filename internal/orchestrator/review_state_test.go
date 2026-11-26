@@ -140,3 +140,57 @@ func TestReviewState_BlockerInReviewStaysUnresolved(t *testing.T) {
 	issue.BlockedBy[0].State = &done
 	assert.True(t, orchestrator.IsEligible(issue, state, cfg), "blocker in completion_state releases the dependent")
 }
+
+// TestReviewState_ManualReviewerKeepsReviewState: an AI Review re-run on an
+// issue waiting in review_state must leave it there. Moving it to
+// working_state made it active again, so the implementer was dispatched as
+// soon as the reviewer exited.
+func TestReviewState_ManualReviewerKeepsReviewState(t *testing.T) {
+	logBuf := &syncBuffer{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logBuf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	defer slog.SetDefault(prev)
+
+	cfg := baseConfig()
+	cfg.Polling.IntervalMs = 20
+	cfg.Tracker.WorkingState = "In Progress"
+	cfg.Tracker.CompletionState = "Done"
+	cfg.Tracker.ReviewState = "Review"
+	cfg.Agent.ReviewerProfile = "reviewer"
+	cfg.Agent.Profiles = map[string]config.AgentProfile{
+		"reviewer": {Command: "claude", Prompt: "Review this code."},
+	}
+
+	mt := tracker.NewMemoryTracker(
+		[]domain.Issue{makeIssue("id1", "ENG-1", "Review", nil, nil)},
+		cfg.Tracker.ActiveStates,
+		cfg.Tracker.TerminalStates,
+	)
+	done := make(chan struct{}, 8)
+	runner := &countingTrackingRunner{
+		Runner: agenttest.NewFakeRunner([]agent.StreamEvent{
+			{Type: "system", SessionID: "s1"},
+			{Type: "result", SessionID: "s1"},
+		}),
+		done: done,
+	}
+	orch := orchestrator.New(cfg, mt, runner, nil)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go orch.Run(ctx) //nolint:errcheck
+
+	require.Eventually(t, func() bool {
+		return orch.DispatchReviewer("ENG-1") == nil
+	}, 2*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool {
+		return strings.Contains(logBuf.String(), "worker: completed")
+	}, 4*time.Second, 20*time.Millisecond, "reviewer run should complete")
+
+	// Several poll intervals later: no implementer run followed.
+	time.Sleep(300 * time.Millisecond)
+	cancel()
+	assert.Equal(t, "Review", reviewStateIssueState(t, mt, "id1"),
+		"a reviewer re-run must leave the issue in review_state")
+	assert.Len(t, done, 1, "only the reviewer may run")
+}

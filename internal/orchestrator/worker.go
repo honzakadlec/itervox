@@ -236,8 +236,14 @@ func (o *Orchestrator) runWorker(ctx context.Context, issue domain.Issue, attemp
 		prdetector.FetchPRContext(ctx, prCtx, wsPath, o.cfg.Agent.BaseBranch)
 	}
 
-	// Transition issue to working state (e.g. Todo → In Progress).
-	if !skipFreshDispatchSetup && !automationRun {
+	// Transition issue to working state (e.g. Todo → In Progress). Never for
+	// a reviewer run: it re-reviews an issue parked in review or completion
+	// state, and working_state is active, so the implementer would be
+	// dispatched again as soon as the reviewer exits.
+	o.cfgMu.RLock()
+	reviewerRun := profileName != "" && profileName == o.cfg.Agent.ReviewerProfile
+	o.cfgMu.RUnlock()
+	if !skipFreshDispatchSetup && !automationRun && !reviewerRun {
 		o.transitionToWorking(ctx, issue)
 	}
 
