@@ -24,9 +24,23 @@ func profiles_Lookup(name string) *profiles.Builtin {
 
 var envVarRe = regexp.MustCompile(`^\$([A-Za-z_][A-Za-z0-9_]*)$`)
 
+// MinWorkflowSchemaVersion is the oldest WORKFLOW.md front-matter shape
+// accepted for daemon startup: profiles read their SOUL.md / INSTRUCTIONS.md
+// files. `itervox init --update` migrates older workflows to this version and
+// never to a newer one.
+const MinWorkflowSchemaVersion = 2
+
+// IncludeWorkflowSchemaVersion is the first schema version that allows
+// `<!-- include: path -->` directives in profile SOUL.md / INSTRUCTIONS.md.
+// Version 3 is otherwise identical to 2. It exists so a workflow that depends
+// on includes cannot be loaded by a daemon that does not know them: older
+// daemons reject any version above their latest, whereas they would send an
+// unexpanded directive to the agent as plain text.
+const IncludeWorkflowSchemaVersion = 3
+
 // LatestWorkflowSchemaVersion is the newest WORKFLOW.md front-matter shape
 // accepted for daemon startup.
-const LatestWorkflowSchemaVersion = 2
+const LatestWorkflowSchemaVersion = IncludeWorkflowSchemaVersion
 
 // DefaultDependencyAuditRefreshIntervalMs / TimeoutMs / BatchSize are the
 // config-loader defaults for the off-loop dependency-audit refresh (see
@@ -737,7 +751,7 @@ func Load(path string) (*Config, error) {
 	// instead of silently-changed behavior. (`agent_mode` + `enable_agent_teams`
 	// were removed in favor of always-on profile prompt + subagent roster
 	// injection — see CHANGELOG.)
-	if intField(wf.Config, "itervox_schema_version", 0) == LatestWorkflowSchemaVersion {
+	if v := intField(wf.Config, "itervox_schema_version", 0); v >= MinWorkflowSchemaVersion && v <= LatestWorkflowSchemaVersion {
 		agent := nestedMap(wf.Config, "agent")
 		if _, has := agent["agent_mode"]; has {
 			return nil, fmt.Errorf("config: agent.agent_mode has been removed; delete this field from WORKFLOW.md (see CHANGELOG)")
@@ -1217,7 +1231,7 @@ func parseAgentProfiles(raw map[string]any, schemaVersion int, workflowPath stri
 	profiles := make(map[string]AgentProfile, len(raw))
 	for name, v := range raw {
 		m := nestedMap(map[string]any{name: v}, name)
-		if schemaVersion == LatestWorkflowSchemaVersion {
+		if schemaVersion >= MinWorkflowSchemaVersion {
 			if _, hasPrompt := m["prompt"]; hasPrompt {
 				return nil, fmt.Errorf("%s", LegacyInlineProfilePromptMessage(workflowPath))
 			}
@@ -1232,7 +1246,7 @@ func parseAgentProfiles(raw map[string]any, schemaVersion int, workflowPath stri
 				instructionsFile = builtin.InstructionsPath
 			} else {
 				if soulFile == "" || instructionsFile == "" {
-					return nil, fmt.Errorf("config: agent.profiles.%s requires soul_file and instructions_file in schema %d", name, LatestWorkflowSchemaVersion)
+					return nil, fmt.Errorf("config: agent.profiles.%s requires soul_file and instructions_file in schema %d", name, MinWorkflowSchemaVersion)
 				}
 				readSoul, err := readProfileTemplateFile(workflowPath, soulFile)
 				if err != nil {
@@ -1260,7 +1274,7 @@ func parseAgentProfiles(raw map[string]any, schemaVersion int, workflowPath stri
 				cmd = builtin.DefaultCommand
 			}
 			if cmd == "" {
-				return nil, fmt.Errorf("config: agent.profiles.%s.command is required in schema %d", name, LatestWorkflowSchemaVersion)
+				return nil, fmt.Errorf("config: agent.profiles.%s.command is required in schema %d", name, MinWorkflowSchemaVersion)
 			}
 			backend := strField(m, "backend", "")
 			if backend == "" && builtin != nil {

@@ -438,7 +438,7 @@ func runInit(args []string) {
 			fatalExit(1)
 		}
 		if result.Changed {
-			fmt.Printf("itervox init --update: migrated %s to schema %d\n", *workflowPath, config.LatestWorkflowSchemaVersion)
+			fmt.Printf("itervox init --update: migrated %s to schema %d\n", *workflowPath, config.MinWorkflowSchemaVersion)
 			// gaps_11 G-19 — tell the operator the .bak is disposable once
 			// the migration is confirmed, so stale backups don't linger.
 			fmt.Printf("itervox init --update: backup written to %s — review the migrated workflow, then remove the backup once the migration is confirmed\n", result.BackupPath)
@@ -446,7 +446,7 @@ func runInit(args []string) {
 				fmt.Printf("itervox init --update: migrated profiles: %s\n", strings.Join(result.Profiles, ", "))
 			}
 		} else {
-			fmt.Printf("itervox init --update: %s already uses schema %d\n", *workflowPath, config.LatestWorkflowSchemaVersion)
+			fmt.Printf("itervox init --update: %s already uses a supported schema (>= %d)\n", *workflowPath, config.MinWorkflowSchemaVersion)
 		}
 		if *serverPort >= 0 {
 			if err := rewriteServerPort(*workflowPath, *serverPort); err != nil {

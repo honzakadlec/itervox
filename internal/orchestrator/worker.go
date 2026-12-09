@@ -488,6 +488,17 @@ func (o *Orchestrator) runWorker(ctx context.Context, issue domain.Issue, attemp
 		}
 		maps.Copy(promptBindings, runVars)
 		renderedPrompt, err := prompt.RenderWith(promptTemplate, issue, attemptPtr, promptBindings)
+		// Expand `<!-- include: path -->` directives in the active profile's
+		// SOUL.md / INSTRUCTIONS.md against the issue worktree, so shared role
+		// text comes from the pin the issue's branch records. A failure ends
+		// the run like a prompt render failure.
+		if profileName != "" {
+			if p, ok := profilesSnap[profileName]; ok && err == nil {
+				if p, err = expandProfileIncludes(p, wsPath, o.cfg.SchemaVersion); err == nil {
+					profilesSnap[profileName] = p
+				}
+			}
+		}
 		if err != nil {
 			slog.Warn("worker: prompt render failed",
 				"issue_id", issue.ID, "issue_identifier", issue.Identifier, "error", err)
@@ -1694,6 +1705,23 @@ func buildAgentActionContext(actions []string, createIssueState, moveIssueState 
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// expandProfileIncludes resolves include directives in the profile's soul and
+// instructions against root (the issue worktree). root == "" (no workspace)
+// leaves the profile untouched; a directive then fails at the first include.
+func expandProfileIncludes(p config.AgentProfile, root string, schemaVersion int) (config.AgentProfile, error) {
+	if schemaVersion < config.IncludeWorkflowSchemaVersion && (prompt.HasIncludes(p.Soul) || prompt.HasIncludes(p.Instructions)) {
+		return p, fmt.Errorf("include directives need itervox_schema_version: %d in WORKFLOW.md (found %d)", config.IncludeWorkflowSchemaVersion, schemaVersion)
+	}
+	var err error
+	if p.Soul, err = prompt.ExpandIncludes(p.Soul, root); err != nil {
+		return p, fmt.Errorf("soul_file: %w", err)
+	}
+	if p.Instructions, err = prompt.ExpandIncludes(p.Instructions, root); err != nil {
+		return p, fmt.Errorf("instructions_file: %w", err)
+	}
+	return p, nil
 }
 
 func renderProfilePromptBlocks(profile config.AgentProfile, issue domain.Issue, attempt *int, extra map[string]any) []string {
