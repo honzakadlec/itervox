@@ -108,7 +108,7 @@ func migrateWorkflowToSchema2Locked(workflowPath string, force bool, now time.Ti
 	// the caller can decide whether to re-run with --force after reading the
 	// reviewer profile's INSTRUCTIONS.md.
 	needsRewrite := inlinePromptSeen || (legacyReviewerPromptSeen && force) || needsDepsAnalyzerScaffold
-	if version == config.LatestWorkflowSchemaVersion && !needsRewrite {
+	if version >= config.MinWorkflowSchemaVersion && !needsRewrite {
 		if legacyReviewerPromptSeen {
 			result.Warnings = append(result.Warnings,
 				"agent.reviewer_prompt is a legacy field still consumed by worker.go (base Liquid template for reviewer runs). Re-run with --force to append it to the reviewer profile's INSTRUCTIONS.md and delete the inline field. NOTE: with --force the migrated content becomes an appended profile block instead of the base template — placeholders still resolve identically, but the prompt ordering changes (base falls back to DefaultReviewerPrompt). Review the appended section before the next reviewer run.")
@@ -146,7 +146,7 @@ func migrateWorkflowToSchema2Locked(workflowPath string, force bool, now time.Ti
 	}
 	result.BackupPath = backupPath
 
-	doc["itervox_schema_version"] = config.LatestWorkflowSchemaVersion
+	doc["itervox_schema_version"] = max(version, config.MinWorkflowSchemaVersion)
 	if agent == nil {
 		agent = make(map[string]any)
 		doc["agent"] = agent

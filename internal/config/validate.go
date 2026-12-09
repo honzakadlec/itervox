@@ -91,7 +91,7 @@ func ValidateWorkflowSchema(cfg *Config) error {
 	switch {
 	case cfg.SchemaVersion == 0:
 		return errors.New(MissingWorkflowSchemaMessage(cfg.WorkflowPath))
-	case cfg.SchemaVersion < LatestWorkflowSchemaVersion:
+	case cfg.SchemaVersion < MinWorkflowSchemaVersion:
 		return errors.New(LegacyInlineProfilePromptMessage(cfg.WorkflowPath))
 	case cfg.SchemaVersion > LatestWorkflowSchemaVersion:
 		return fmt.Errorf("unsupported itervox_schema_version %d: latest supported version is %d", cfg.SchemaVersion, LatestWorkflowSchemaVersion)

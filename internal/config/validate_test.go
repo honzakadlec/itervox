@@ -516,3 +516,31 @@ func TestValidateDispatchRejectsDisabledDefaultProfile(t *testing.T) {
 
 	assert.ErrorIs(t, config.ValidateDispatch(cfg), config.ErrDefaultProfileDisabled)
 }
+
+func TestWorkflowSchemaVersions(t *testing.T) {
+	body := "tracker:\n  kind: linear\n  api_key: key\n  project_slug: proj\n---\n\nPrompt.\n"
+	for _, tc := range []struct {
+		version int
+		wantErr string
+	}{
+		{config.MinWorkflowSchemaVersion, ""},
+		{config.IncludeWorkflowSchemaVersion, ""},
+		{config.LatestWorkflowSchemaVersion + 1, "unsupported itervox_schema_version"},
+	} {
+		content := "---\nitervox_schema_version: " + string(rune('0'+tc.version)) + "\n" + body
+		cfg, err := config.Load(workflowWithContent(t, content))
+		if tc.wantErr != "" {
+			require.Error(t, err, "version %d", tc.version)
+			assert.Contains(t, err.Error(), tc.wantErr)
+			continue
+		}
+		require.NoError(t, err, "version %d", tc.version)
+		assert.NoError(t, config.ValidateWorkflowSchema(cfg), "version %d", tc.version)
+	}
+}
+
+func TestIncludeSchemaIsTheLatest(t *testing.T) {
+	assert.Equal(t, 3, config.IncludeWorkflowSchemaVersion)
+	assert.Equal(t, config.IncludeWorkflowSchemaVersion, config.LatestWorkflowSchemaVersion)
+	assert.Equal(t, 2, config.MinWorkflowSchemaVersion)
+}

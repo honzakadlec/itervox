@@ -102,7 +102,7 @@ func (a *orchestratorAdapter) UpsertProfile(name string, def server.ProfileDef, 
 		subAgents := *def.SubAgents
 		nextProfile.SubAgents = &subAgents
 	}
-	if a.cfg != nil && a.cfg.SchemaVersion >= config.LatestWorkflowSchemaVersion {
+	if a.cfg != nil && a.cfg.SchemaVersion >= config.MinWorkflowSchemaVersion {
 		if strings.TrimSpace(nextProfile.Instructions) == "" && strings.TrimSpace(def.Prompt) != "" {
 			nextProfile.Instructions = def.Prompt
 		}
